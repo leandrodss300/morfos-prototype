@@ -1,3 +1,5 @@
+import { starterCards } from '../data/starterCards.ts'
+
 export interface ComboViewState {
   cardIds: readonly string[]
   discardedCardIds?: readonly string[]
@@ -8,6 +10,8 @@ export interface ComboViewState {
 export interface BattleHudCard {
   id: string
   name: string
+  energyCost?: number
+  description?: string
 }
 
 export interface BattleHudParams {
@@ -91,17 +95,30 @@ function bindBattleHudActions(hudId: string, params: BattleHudParams): void {
 
 export function renderBattleHud(params: BattleHudParams): string {
   const hudId = `battle-hud-${nextHudId++}`
-  const hand = (params.hand ?? []).map((card) =>
-    typeof card === 'string' ? { id: card, name: card } : card,
-  )
+  const hand = (params.hand ?? []).map((card) => {
+    const normalized = typeof card === 'string' ? { id: card, name: card } : card
+    const catalogCard = starterCards.find((entry) => entry.id === normalized.id)
+    return {
+      ...normalized,
+      energyCost: normalized.energyCost ?? catalogCard?.energyCost,
+      description: normalized.description ?? catalogCard?.description,
+    }
+  })
   const handMarkup = hand.map((card) => `
     <button
       class="hand-card"
       type="button"
       data-hud-action="play-card"
       data-card-id="${escapeHtml(card.id)}"
+      title="${escapeHtml(`${card.name} — Custo: ${card.energyCost ?? 'não informado'} de energia — ${card.description ?? 'Sem descrição.'}`)}"
       ${params.onPlayCard ? '' : 'disabled'}
-    >${escapeHtml(card.name)}</button>
+    >
+      <strong class="hand-card-name">${escapeHtml(card.name)}</strong>
+      <span class="hand-card-cost">Custo: ${card.energyCost ?? '—'} energia</span>
+      <span class="hand-card-description" style="display:block;max-width:16ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+        ${escapeHtml(card.description ?? 'Sem descrição.')}
+      </span>
+    </button>
   `).join('')
 
   bindBattleHudActions(hudId, params)
