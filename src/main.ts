@@ -1,6 +1,7 @@
 import './style.css'
 import { addShieldLayer, applyShieldDamage } from './engine/shield.ts'
 import { runCombo } from './engine/comboRunner.ts'
+import { planEnemyTurn } from './engine/enemyAi.ts'
 import { resolveEndOfTurn } from './engine/turnResolver.ts'
 import { createTurnTimer, handleAfk, tickTurnTimer } from './engine/timer.ts'
 import { addPoisonStack } from './engine/statusQueue.ts'
@@ -307,15 +308,47 @@ function resolveAlliedTurn(): void {
   }
 }
 
+function resolveEnemyTurn(): string {
+  const plan = planEnemyTurn(state.board)
+  if (!plan) return 'IA: sem combatentes vivos para agir.'
+
+  const actor = findEnemy(plan.actorId)
+  const target = findAlly(plan.targetId)
+  if (!actor || !target) return 'IA: plano sem ator ou alvo válido.'
+
+  const appliedActions: string[] = []
+  for (const action of plan.actions) {
+    if (action.effect === 'damage') {
+      const result = applyShieldDamage(target.shieldLayers, action.value)
+      target.shieldLayers = result.remainingLayers
+      target.hp = Math.max(0, target.hp - result.remainingDamage)
+      syncMorfoStatus(target)
+      appliedActions.push(`dano ${action.value}`)
+      if (result.totalBreakTriggeredStun) break
+    } else if (action.effect === 'shield') {
+      actor.shieldLayers = addShieldLayer(actor.shieldLayers, action.value)
+      syncMorfoStatus(actor)
+      appliedActions.push(`escudo ${action.value}`)
+    } else if (action.effect === 'poison') {
+      target.poison = addPoisonStack(target.poison, action.value)
+      addDebuff(target, 'Veneno', `enemy-${actor.id}`)
+      appliedActions.push(`veneno ${action.value}`)
+    }
+  }
+
+  return `IA ${actor.name} -> ${target.name}: ${appliedActions.join(', ')} (${plan.reason}).`
+}
+
 function onEndTurn(extraEnergy = 0, cardsToDraw = 0): void {
   if (state.forfeited) return
   resolveAlliedTurn()
+  const enemyTurnMessage = resolveEnemyTurn()
   state.energy = Math.min(15, state.energy + 2 + extraEnergy)
   drawCards(cardsToDraw)
   state.combo = { cardIds: [], active: true, cutByStun: false, spentEnergy: 0 }
   state.comboLog = { cardIds: [], discardedCardIds: [], cutByStun: false, spentEnergy: 0 }
   state.timer = createTurnTimer(20, state.timer.afkCount)
-  state.message = 'Turno encerrado. +2 energia.'
+  state.message = `Turno encerrado. +2 energia. ${enemyTurnMessage}`
   render()
 }
 
