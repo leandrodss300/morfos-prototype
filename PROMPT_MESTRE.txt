@@ -1,0 +1,9 @@
+Construa o protótipo em TypeScript de "Morfos" (3v3 por turnos, pixel art, foco PvP futuro, sem Web3).
+Leia apenas PROJECT_MAP.md e GDD.md antes de editar. Mantenha src/engine/ puro (sem DOM, Phaser ou rede).
+Implemente em etapas com testes:
+1) src/engine/types.ts, src/data/classesBase.ts, src/data/starterCards.ts
+2) src/engine/stats.ts, src/engine/shield.ts, src/engine/statusQueue.ts, src/engine/timer.ts
+3) src/engine/comboRunner.ts, src/engine/turnResolver.ts
+4) src/engine/__tests__/combatRules.test.ts (cobrir escudo 70+30 com 20 e 80 de dano, corte de combo por Stun na quebra total, Cleanse FIFO e AFK 1-3 / 4-9 / 10)
+5) src/ui/boardView.ts, src/ui/battleHud.ts, src/ui/turnTimerView.ts
+Ao fim de cada etapa, liste apenas arquivos criados/alterados e como rodar os testes.
