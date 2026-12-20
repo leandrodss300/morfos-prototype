@@ -142,3 +142,9 @@ dist/assets/index-DK83irww.js   31.27 kB │ gzip: 10.73 kB
 ## Etapa D (20/12/2026)
 - BODY_TARGET_AREA 8400; escalas de horn/back/tail aumentadas (ex.: Flora horn 1.08, Igneo back/tail 0.85, Noctis horn 0.88, Maris tail 1.05).
 - Maris horn y 0.04 e escala 0.88 (coral nao cobre mais o olho); Aqua tail x -0.02 (respingo visivel fora do corpo).
+
+## Fase 1: ancoragem pela silhueta (20/12/2026)
+- measureBodyProfile mede, no recorte ja limpo do body, a coroa (linha onde a cupula atinge 35% da largura, ignorando brotos/orelhas/espinhos) e a borda traseira por linha.
+- horn/back: socket.y agora e deslocamento a partir da coroa; tail: socket.x e deslocamento a partir da borda traseira na linha socket.y. eyes/mouth continuam absolutos.
+- Sombra de contato (blur 3, alpha 0.4) em back e horn para dar profundidade e disfarcar a emenda.
+- Pendente: asa de morcego do Noctis (nao existe na folha).

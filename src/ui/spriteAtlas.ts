@@ -25,10 +25,17 @@ interface SpriteRect {
   height: number
 }
 
+// Silhueta do body (medida no recorte já limpo), usada para ancorar horn/back/tail.
+interface BodyProfile {
+  crown: number // linha (0..1 da altura do bbox) onde a cúpula atinge ~35% da largura
+  rowLeft: Float32Array // borda esquerda sólida (0..1 da largura do bbox) em cada linha
+}
+
 interface SpriteCell {
   canvas: HTMLCanvasElement
   rect: SpriteRect
   pivot: NormalizedPivot
+  profile?: BodyProfile
 }
 
 interface CellMetrics {
@@ -125,37 +132,38 @@ type SpriteLoadStatus = 'loading' | 'error' | 'ready'
 
 export const MORFO_SOCKETS: Record<MorfoSpriteIdentity, Record<SpritePart, NormalizedPivot>> = {
   // Sockets em fração do bbox limpo do body (podem sair de 0..1). O centro de massa
-  // da peça cai no socket. back/tail ficam na borda traseira (esquerda) para
-  // aparecer fora do corpo; horn centra um pouco acima da coroa.
+  // da peça cai no socket. eyes/mouth: posição absoluta. horn/back: y é deslocamento a
+  // partir da COROA medida do corpo (BodyProfile.crown). tail: x é deslocamento a partir
+  // da BORDA TRASEIRA medida do corpo na linha y.
   water: {
     eyes: { x: 0.5, y: 0.5 }, mouth: { x: 0.52, y: 0.68 },
-    horn: { x: 0.58, y: 0.06 },
-    back: { x: 0.2, y: 0.24 }, tail: { x: -0.02, y: 0.84 },
+    horn: { x: 0.58, y: -0.07 },
+    back: { x: 0.2, y: 0.11 }, tail: { x: -0.06, y: 0.84 },
   },
   plant: {
     eyes: { x: 0.5, y: 0.5 }, mouth: { x: 0.5, y: 0.68 },
-    horn: { x: 0.5, y: 0.26 },
-    back: { x: 0.2, y: 0.14 }, tail: { x: 0.08, y: 0.82 },
+    horn: { x: 0.5, y: 0.04 },
+    back: { x: 0.2, y: -0.08 }, tail: { x: 0.05, y: 0.82 },
   },
   shadow: {
     eyes: { x: 0.5, y: 0.48 }, mouth: { x: 0.5, y: 0.66 },
-    horn: { x: 0.5, y: 0.15 },
-    back: { x: 0.14, y: 0.26 }, tail: { x: 0.08, y: 0.8 },
+    horn: { x: 0.5, y: 0.01 },
+    back: { x: 0.14, y: 0.12 }, tail: { x: -0.02, y: 0.8 },
   },
   fire: {
     eyes: { x: 0.5, y: 0.46 }, mouth: { x: 0.5, y: 0.66 },
-    horn: { x: 0.5, y: 0.1 },
-    back: { x: 0.24, y: 0.14 }, tail: { x: 0.08, y: 0.78 },
+    horn: { x: 0.5, y: -0.07 },
+    back: { x: 0.24, y: -0.03 }, tail: { x: 0.04, y: 0.78 },
   },
   noctis: {
     eyes: { x: 0.5, y: 0.46 }, mouth: { x: 0.5, y: 0.65 },
-    horn: { x: 0.5, y: 0.08 },
-    back: { x: 0.06, y: 0.5 }, tail: { x: 0.08, y: 0.84 },
+    horn: { x: 0.5, y: -0.07 },
+    back: { x: 0.06, y: 0.35 }, tail: { x: 0.06, y: 0.84 },
   },
   maris: {
     eyes: { x: 0.5, y: 0.46 }, mouth: { x: 0.5, y: 0.66 },
-    horn: { x: 0.5, y: 0.04 },
-    back: { x: 0.3, y: 0.12 }, tail: { x: 0.08, y: 0.8 },
+    horn: { x: 0.5, y: -0.06 },
+    back: { x: 0.3, y: 0.02 }, tail: { x: 0.08, y: 0.8 },
   },
 }
 
@@ -362,6 +370,44 @@ function cleanCellCanvas(canvas: HTMLCanvasElement): void {
   context.putImageData(image, 0, 0)
 }
 
+const PROFILE_MIN_RUN = 4 // ignora pontas finas ao achar a borda do corpo
+const CROWN_WIDTH_RATIO = 0.35 // ignora brotos, orelhas e espinhos ao achar a coroa
+
+function measureBodyProfile(canvas: HTMLCanvasElement, rect: SpriteRect): BodyProfile {
+  const context = canvas.getContext('2d', { willReadFrequently: true })
+  if (!context) throw new Error('Unable to read body silhouette.')
+  const { data } = context.getImageData(rect.x, rect.y, rect.width, rect.height)
+  const rowLeft = new Float32Array(rect.height).fill(Number.NaN)
+  let crown = 0
+  let crownFound = false
+  for (let y = 0; y < rect.height; y += 1) {
+    let count = 0
+    let run = 0
+    for (let x = 0; x < rect.width; x += 1) {
+      if (data[(y * rect.width + x) * 4 + 3] > 0) {
+        count += 1
+        run += 1
+        if (run === PROFILE_MIN_RUN && Number.isNaN(rowLeft[y])) {
+          rowLeft[y] = (x - PROFILE_MIN_RUN + 1) / rect.width
+        }
+      } else {
+        run = 0
+      }
+    }
+    if (!crownFound && count >= CROWN_WIDTH_RATIO * rect.width) {
+      crown = y / rect.height
+      crownFound = true
+    }
+  }
+  // Linhas sem borda válida herdam a vizinha mais próxima.
+  let carry = rowLeft.find((value) => !Number.isNaN(value)) ?? 0
+  for (let y = 0; y < rect.height; y += 1) {
+    if (Number.isNaN(rowLeft[y])) rowLeft[y] = carry
+    else carry = rowLeft[y]
+  }
+  return { crown, rowLeft }
+}
+
 function isolateAtlasCells(image: HTMLImageElement): Map<string, SpriteCell | null> {
   const cells = new Map<string, SpriteCell | null>()
   for (const row of GRID_ROWS) {
@@ -386,7 +432,10 @@ function isolateAtlasCells(image: HTMLImageElement): Map<string, SpriteCell | nu
 
       cleanCellCanvas(canvas)
       const metrics = measureCellCanvas(canvas)
-      cells.set(`${row}:${column}`, metrics ? { canvas, ...metrics } : null)
+      const profile = metrics && row === 'body'
+        ? measureBodyProfile(canvas, metrics.rect)
+        : undefined
+      cells.set(`${row}:${column}`, metrics ? { canvas, ...metrics, profile } : null)
     }
   }
   return cells
@@ -488,13 +537,32 @@ function drawMorfoSprite(container: HTMLElement): boolean {
       height = rect.height * bodyScale * partScale
       const socket = sockets[layer]
       const pivot = cell.pivot
-      x = bodyX + socket.x * bodyWidth - pivot.x * width
-      y = bodyY + socket.y * bodyHeight - pivot.y * height
+      // horn/back: socket.y é deslocamento a partir da coroa do corpo.
+      // tail: socket.x é deslocamento a partir da borda traseira (esquerda) na linha socket.y.
+      let socketX = socket.x
+      let socketY = socket.y
+      const profile = bodyCell.profile
+      if (profile) {
+        if (layer === 'horn' || layer === 'back') {
+          socketY = profile.crown + socket.y
+        } else if (layer === 'tail') {
+          const row = Math.min(profile.rowLeft.length - 1, Math.max(0, Math.floor(socket.y * profile.rowLeft.length)))
+          socketX = profile.rowLeft[row] + socket.x
+        }
+      }
+      x = bodyX + socketX * bodyWidth - pivot.x * width
+      y = bodyY + socketY * bodyHeight - pivot.y * height
     }
 
     context.save()
     if (identity === 'shadow' && layer === 'mouth') {
       context.filter = 'brightness(2.2) contrast(1.15)'
+    }
+    if (layer === 'back' || layer === 'horn') {
+      // Sombra de contato: dá profundidade e disfarça a emenda com o corpo.
+      context.shadowColor = 'rgba(0, 0, 0, 0.4)'
+      context.shadowBlur = 3
+      context.shadowOffsetY = 1
     }
     context.drawImage(cell.canvas, rect.x, rect.y, rect.width, rect.height, x, y, width, height)
     context.restore()
