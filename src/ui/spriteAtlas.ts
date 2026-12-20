@@ -283,6 +283,82 @@ function measureCellCanvas(canvas: HTMLCanvasElement): CellMetrics | null {
   }
 }
 
+// Limpeza de recorte: remove a moldura da célula, pixels quase transparentes e
+// ilhas de arte vizinha (sangramento) antes de medir o bounding box.
+const CELL_INSET = 2
+const CELL_EDGE_BAND = 4
+const CELL_ALPHA_THRESHOLD = 24
+const EDGE_COMPONENT_KEEP_RATIO = 0.35 // ilha colada na borda só fica se for grande como a peça principal
+const NOISE_COMPONENT_RATIO = 0.002
+const NOISE_COMPONENT_MIN_PIXELS = 8
+
+function cleanCellCanvas(canvas: HTMLCanvasElement): void {
+  const context = canvas.getContext('2d', { willReadFrequently: true })
+  if (!context) throw new Error('Unable to clean sprite cell canvas.')
+
+  const { width, height } = canvas
+  const image = context.getImageData(0, 0, width, height)
+  const data = image.data
+  const total = width * height
+  const solid = new Uint8Array(total)
+  for (let index = 0; index < total; index += 1) {
+    const x = index % width
+    const y = Math.floor(index / width)
+    const inFrame =
+      x < CELL_INSET || y < CELL_INSET || x >= width - CELL_INSET || y >= height - CELL_INSET
+    if (inFrame || data[index * 4 + 3] < CELL_ALPHA_THRESHOLD) {
+      data[index * 4 + 3] = 0
+    } else {
+      solid[index] = 1
+    }
+  }
+
+  const visited = new Uint8Array(total)
+  const components: { pixels: number[]; touchesEdge: boolean }[] = []
+  for (let start = 0; start < total; start += 1) {
+    if (!solid[start] || visited[start]) continue
+    const pixels: number[] = []
+    const stack = [start]
+    visited[start] = 1
+    let touchesEdge = false
+    while (stack.length > 0) {
+      const current = stack.pop() as number
+      pixels.push(current)
+      const x = current % width
+      const y = Math.floor(current / width)
+      if (
+        x < CELL_EDGE_BAND || y < CELL_EDGE_BAND ||
+        x >= width - CELL_EDGE_BAND || y >= height - CELL_EDGE_BAND
+      ) {
+        touchesEdge = true
+      }
+      for (let dy = -1; dy <= 1; dy += 1) {
+        for (let dx = -1; dx <= 1; dx += 1) {
+          if (dx === 0 && dy === 0) continue
+          const nx = x + dx
+          const ny = y + dy
+          if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+          const neighbor = ny * width + nx
+          if (!solid[neighbor] || visited[neighbor]) continue
+          visited[neighbor] = 1
+          stack.push(neighbor)
+        }
+      }
+    }
+    components.push({ pixels, touchesEdge })
+  }
+
+  const largest = components.reduce((max, component) => Math.max(max, component.pixels.length), 0)
+  for (const component of components) {
+    const area = component.pixels.length
+    const isNoise = area < Math.max(NOISE_COMPONENT_MIN_PIXELS, largest * NOISE_COMPONENT_RATIO)
+    const isEdgeBleed = component.touchesEdge && area < largest * EDGE_COMPONENT_KEEP_RATIO
+    if (!isNoise && !isEdgeBleed) continue
+    for (const pixel of component.pixels) data[pixel * 4 + 3] = 0
+  }
+  context.putImageData(image, 0, 0)
+}
+
 function isolateAtlasCells(image: HTMLImageElement): Map<string, SpriteCell | null> {
   const cells = new Map<string, SpriteCell | null>()
   for (const row of GRID_ROWS) {
@@ -305,6 +381,7 @@ function isolateAtlasCells(image: HTMLImageElement): Map<string, SpriteCell | nu
         bounds.height,
       )
 
+      cleanCellCanvas(canvas)
       const metrics = measureCellCanvas(canvas)
       cells.set(`${row}:${column}`, metrics ? { canvas, ...metrics } : null)
     }
