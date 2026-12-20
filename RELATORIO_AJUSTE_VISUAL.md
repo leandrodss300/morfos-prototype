@@ -138,3 +138,7 @@ dist/assets/index-DK83irww.js   31.27 kB │ gzip: 10.73 kB
 - Ordem de camadas: tail -> body -> back -> eyes -> mouth -> horn (back agora na frente do body e atras dos chifres).
 - Olhos (0.66-0.78) e boca (0.72-1.1) menores e recentralizados (eyes y 0.46-0.5, mouth y 0.65-0.68).
 - Chifres mais baixos na coroa (Flora y 0.26, Umbra 0.15, Maris 0.14); caudas encaixadas em x 0.08; back sobre o ombro traseiro.
+
+## Etapa D (20/12/2026)
+- BODY_TARGET_AREA 8400; escalas de horn/back/tail aumentadas (ex.: Flora horn 1.08, Igneo back/tail 0.85, Noctis horn 0.88, Maris tail 1.05).
+- Maris horn y 0.04 e escala 0.88 (coral nao cobre mais o olho); Aqua tail x -0.02 (respingo visivel fora do corpo).
