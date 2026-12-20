@@ -38,7 +38,7 @@ interface CellMetrics {
 
 const COLUMN_X = [0, 448, 896, 1344, 1792, 2240] as const
 const COLUMN_WIDTH = 448
-const BODY_TARGET_AREA = 8800
+const BODY_TARGET_AREA = 7800 // corpo menor deixa margem no slot para back/tail/horn aparecerem
 const SLOT_SIZE = 144
 const DRAW_SIZE = 144
 const DRAW_OFFSET = (DRAW_SIZE - SLOT_SIZE) / 2
@@ -86,7 +86,7 @@ const LAYER_COLUMNS: Record<keyof typeof ROW_BANDS, Record<MorfoSpriteIdentity, 
     maris: 5,
   },
   horn: {
-    water: 1, // Brown curls fit Aqua better than the plant sprouts in column 0.
+    water: 0, // Broto da coluna 0, como no alvo visual (casco + broto no Aqua).
     plant: 1,
     shadow: 5, // Column 5 supplies Umbra's dark spikes instead of column 2's fire-like crown.
     fire: 2, // Flame plume instead of column 3's coral antlers.
@@ -104,7 +104,7 @@ const LAYER_COLUMNS: Record<keyof typeof ROW_BANDS, Record<MorfoSpriteIdentity, 
   tail: {
     water: 0,
     plant: 1,
-    shadow: 3, // Purple segmented curl instead of column 2's flame plume.
+    shadow: 5, // Fumaça escura da coluna 5, como no alvo visual do Umbra.
     fire: 2, // Flame plume instead of column 3's segmented curl.
     noctis: 5, // Dark wisps instead of column 4's cyan fin.
     maris: 4, // Cyan fin instead of column 5's dark wisps.
@@ -123,35 +123,38 @@ const GRID_ROWS: readonly (keyof typeof ROW_BANDS)[] = ['body', 'eyes', 'mouth',
 type SpriteLoadStatus = 'loading' | 'error' | 'ready'
 
 export const MORFO_SOCKETS: Record<MorfoSpriteIdentity, Record<SpritePart, NormalizedPivot>> = {
+  // Sockets em fração do bbox limpo do body (podem sair de 0..1). O centro de massa
+  // da peça cai no socket. back/tail ficam na borda traseira (esquerda) para
+  // aparecer fora do corpo; horn centra um pouco acima da coroa.
   water: {
-    eyes: { x: 0.5, y: 0.4 }, mouth: { x: 0.5, y: 0.62 },
-    horn: { x: 0.48, y: 0.1 },
-    back: { x: 0.26, y: 0.25 }, tail: { x: 0.12, y: 0.78 },
+    eyes: { x: 0.47, y: 0.44 }, mouth: { x: 0.5, y: 0.64 },
+    horn: { x: 0.56, y: 0.0 },
+    back: { x: 0.14, y: 0.22 }, tail: { x: 0.0, y: 0.8 },
   },
   plant: {
-    eyes: { x: 0.5, y: 0.37 }, mouth: { x: 0.5, y: 0.58 },
-    horn: { x: 0.52, y: 0.16 },
-    back: { x: 0.08, y: 0.22 }, tail: { x: 0.36, y: 0.72 },
+    eyes: { x: 0.5, y: 0.42 }, mouth: { x: 0.5, y: 0.62 },
+    horn: { x: 0.5, y: 0.12 },
+    back: { x: 0.2, y: 0.1 }, tail: { x: 0.0, y: 0.82 },
   },
   shadow: {
     eyes: { x: 0.5, y: 0.4 }, mouth: { x: 0.5, y: 0.62 },
-    horn: { x: 0.5, y: 0.08 },
-    back: { x: 0.28, y: 0.36 }, tail: { x: 0.31, y: 0.82 },
+    horn: { x: 0.5, y: 0.04 },
+    back: { x: 0.2, y: 0.12 }, tail: { x: 0.0, y: 0.8 },
   },
   fire: {
     eyes: { x: 0.5, y: 0.4 }, mouth: { x: 0.5, y: 0.62 },
-    horn: { x: 0.5, y: 0.16 },
-    back: { x: 0.18, y: 0.53 }, tail: { x: 0.32, y: 0.75 },
+    horn: { x: 0.5, y: 0.04 },
+    back: { x: 0.24, y: 0.12 }, tail: { x: 0.0, y: 0.78 },
   },
   noctis: {
     eyes: { x: 0.5, y: 0.38 }, mouth: { x: 0.5, y: 0.58 },
-    horn: { x: 0.5, y: 0.1 },
-    back: { x: 0.14, y: 0.67 }, tail: { x: 0.12, y: 0.76 },
+    horn: { x: 0.5, y: 0.02 },
+    back: { x: 0.0, y: 0.55 }, tail: { x: 0.0, y: 0.84 },
   },
   maris: {
     eyes: { x: 0.5, y: 0.4 }, mouth: { x: 0.5, y: 0.62 },
-    horn: { x: 0.5, y: 0.04 },
-    back: { x: 0.3, y: 0.34 }, tail: { x: 0.2, y: 0.74 },
+    horn: { x: 0.5, y: 0.02 },
+    back: { x: 0.3, y: 0.1 }, tail: { x: 0.0, y: 0.8 },
   },
 }
 
@@ -166,19 +169,18 @@ export const MORFO_PART_SCALES: Record<SpritePart, number> = {
 const MORFO_PART_SCALE_OVERRIDES: Partial<
   Record<MorfoSpriteIdentity, Partial<Record<SpritePart, number>>>
 > = {
-  water: { back: 0.72, horn: 0.72 },
-  plant: { back: 0.42, horn: 0.8, tail: 0.78 },
-  shadow: { mouth: 1.45, tail: 0.64 },
-  fire: { back: 0.6, horn: 0.72, tail: 0.62 },
-  noctis: { horn: 0.46, back: 0.5, tail: 0.72 },
+  water: { eyes: 0.85, back: 0.9, horn: 0.5, tail: 0.6 },
+  plant: { eyes: 0.8, back: 0.5, horn: 0.92, tail: 0.5 },
+  shadow: { mouth: 1.45, back: 0.6, horn: 0.95, tail: 0.8 },
+  fire: { back: 0.75, horn: 0.72, tail: 0.62 },
+  noctis: { horn: 0.62, back: 0.5, tail: 0.72 },
+  maris: { back: 0.75, tail: 0.9 },
 }
 
 const MORFO_PART_HORIZONTAL_SCALE_OVERRIDES: Partial<
   Record<MorfoSpriteIdentity, Partial<Record<SpritePart, number>>>
 > = {
-  water: { horn: 0.78 },
-  fire: { back: 0.58, horn: 0.65, tail: 0.62 },
-  noctis: { horn: 0.5 },
+  fire: { back: 0.75, horn: 0.65, tail: 0.62 },
 }
 
 let spriteLoadStatus: SpriteLoadStatus = 'loading'

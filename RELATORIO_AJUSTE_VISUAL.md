@@ -126,3 +126,10 @@ dist/assets/index-CsUDhMuy.css   4.10 kB │ gzip:  1.46 kB
 dist/assets/index-DK83irww.js   31.27 kB │ gzip: 10.73 kB
 ✓ built in 64ms
 ```
+
+## Etapa A/B (20/12/2026)
+- Recorte limpo por celula: moldura de 2px, alpha < 24 removido, ilhas coladas na borda (< 35% da peca principal) e ruido removidos (cleanCellCanvas).
+- Sockets de back/tail agora ficam na borda traseira do body (x ~0.0-0.24) para aparecerem fora do corpo; horn centrado acima da coroa. BODY_TARGET_AREA 8800 -> 7800 para dar margem no slot.
+- Mudancas de coluna: Aqua horn -> coluna 0 (broto, como no alvo); Umbra tail -> coluna 5 (fumaca).
+- Escalas: olhos do Aqua 0.85 e Flora 0.8; back do Aqua 0.9 e do Igneo 0.75; horn do Flora 0.92, Noctis 0.62, Umbra 0.95.
+- Validacao: vitest 8/8, build limpo, engine e main.ts intactos.
