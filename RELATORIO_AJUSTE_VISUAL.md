@@ -133,3 +133,8 @@ dist/assets/index-DK83irww.js   31.27 kB │ gzip: 10.73 kB
 - Mudancas de coluna: Aqua horn -> coluna 0 (broto, como no alvo); Umbra tail -> coluna 5 (fumaca).
 - Escalas: olhos do Aqua 0.85 e Flora 0.8; back do Aqua 0.9 e do Igneo 0.75; horn do Flora 0.92, Noctis 0.62, Umbra 0.95.
 - Validacao: vitest 8/8, build limpo, engine e main.ts intactos.
+
+## Etapa C (20/12/2026)
+- Ordem de camadas: tail -> body -> back -> eyes -> mouth -> horn (back agora na frente do body e atras dos chifres).
+- Olhos (0.66-0.78) e boca (0.72-1.1) menores e recentralizados (eyes y 0.46-0.5, mouth y 0.65-0.68).
+- Chifres mais baixos na coroa (Flora y 0.26, Umbra 0.15, Maris 0.14); caudas encaixadas em x 0.08; back sobre o ombro traseiro.

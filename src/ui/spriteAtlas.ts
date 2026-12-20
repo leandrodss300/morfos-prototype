@@ -118,7 +118,8 @@ const FALLBACK_COLORS: Record<Element, string> = {
   fire: '#fb923c',
 }
 
-const LAYER_ORDER: readonly (SpritePart | 'body')[] = ['tail', 'back', 'body', 'eyes', 'mouth', 'horn']
+// back fica NA FRENTE do body (encaixa nas costas) e atrás de eyes/mouth/horn.
+const LAYER_ORDER: readonly (SpritePart | 'body')[] = ['tail', 'body', 'back', 'eyes', 'mouth', 'horn']
 const GRID_ROWS: readonly (keyof typeof ROW_BANDS)[] = ['body', 'eyes', 'mouth', 'horn', 'back', 'tail']
 type SpriteLoadStatus = 'loading' | 'error' | 'ready'
 
@@ -127,60 +128,60 @@ export const MORFO_SOCKETS: Record<MorfoSpriteIdentity, Record<SpritePart, Norma
   // da peça cai no socket. back/tail ficam na borda traseira (esquerda) para
   // aparecer fora do corpo; horn centra um pouco acima da coroa.
   water: {
-    eyes: { x: 0.47, y: 0.44 }, mouth: { x: 0.5, y: 0.64 },
-    horn: { x: 0.56, y: 0.0 },
-    back: { x: 0.14, y: 0.22 }, tail: { x: 0.0, y: 0.8 },
+    eyes: { x: 0.5, y: 0.5 }, mouth: { x: 0.52, y: 0.68 },
+    horn: { x: 0.58, y: 0.06 },
+    back: { x: 0.2, y: 0.24 }, tail: { x: 0.08, y: 0.8 },
   },
   plant: {
-    eyes: { x: 0.5, y: 0.42 }, mouth: { x: 0.5, y: 0.62 },
-    horn: { x: 0.5, y: 0.12 },
-    back: { x: 0.2, y: 0.1 }, tail: { x: 0.0, y: 0.82 },
+    eyes: { x: 0.5, y: 0.5 }, mouth: { x: 0.5, y: 0.68 },
+    horn: { x: 0.5, y: 0.26 },
+    back: { x: 0.2, y: 0.14 }, tail: { x: 0.08, y: 0.82 },
   },
   shadow: {
-    eyes: { x: 0.5, y: 0.4 }, mouth: { x: 0.5, y: 0.62 },
-    horn: { x: 0.5, y: 0.04 },
-    back: { x: 0.2, y: 0.12 }, tail: { x: 0.0, y: 0.8 },
+    eyes: { x: 0.5, y: 0.48 }, mouth: { x: 0.5, y: 0.66 },
+    horn: { x: 0.5, y: 0.15 },
+    back: { x: 0.14, y: 0.26 }, tail: { x: 0.08, y: 0.8 },
   },
   fire: {
-    eyes: { x: 0.5, y: 0.4 }, mouth: { x: 0.5, y: 0.62 },
-    horn: { x: 0.5, y: 0.04 },
-    back: { x: 0.24, y: 0.12 }, tail: { x: 0.0, y: 0.78 },
+    eyes: { x: 0.5, y: 0.46 }, mouth: { x: 0.5, y: 0.66 },
+    horn: { x: 0.5, y: 0.1 },
+    back: { x: 0.24, y: 0.14 }, tail: { x: 0.08, y: 0.78 },
   },
   noctis: {
-    eyes: { x: 0.5, y: 0.38 }, mouth: { x: 0.5, y: 0.58 },
-    horn: { x: 0.5, y: 0.02 },
-    back: { x: 0.0, y: 0.55 }, tail: { x: 0.0, y: 0.84 },
+    eyes: { x: 0.5, y: 0.46 }, mouth: { x: 0.5, y: 0.65 },
+    horn: { x: 0.5, y: 0.08 },
+    back: { x: 0.06, y: 0.5 }, tail: { x: 0.08, y: 0.84 },
   },
   maris: {
-    eyes: { x: 0.5, y: 0.4 }, mouth: { x: 0.5, y: 0.62 },
-    horn: { x: 0.5, y: 0.02 },
-    back: { x: 0.3, y: 0.1 }, tail: { x: 0.0, y: 0.8 },
+    eyes: { x: 0.5, y: 0.46 }, mouth: { x: 0.5, y: 0.66 },
+    horn: { x: 0.5, y: 0.14 },
+    back: { x: 0.3, y: 0.12 }, tail: { x: 0.08, y: 0.8 },
   },
 }
 
 export const MORFO_PART_SCALES: Record<SpritePart, number> = {
   tail: 0.9,
   back: 0.82,
-  eyes: 1,
-  mouth: 1.15,
+  eyes: 0.78,
+  mouth: 0.85,
   horn: 0.82,
 }
 
 const MORFO_PART_SCALE_OVERRIDES: Partial<
   Record<MorfoSpriteIdentity, Partial<Record<SpritePart, number>>>
 > = {
-  water: { eyes: 0.85, back: 0.9, horn: 0.5, tail: 0.6 },
-  plant: { eyes: 0.8, back: 0.5, horn: 0.92, tail: 0.5 },
-  shadow: { mouth: 1.45, back: 0.6, horn: 0.95, tail: 0.8 },
-  fire: { back: 0.75, horn: 0.72, tail: 0.62 },
-  noctis: { horn: 0.62, back: 0.5, tail: 0.72 },
-  maris: { back: 0.75, tail: 0.9 },
+  water: { eyes: 0.68, mouth: 0.8, back: 0.72, horn: 0.5, tail: 0.6 },
+  plant: { eyes: 0.66, mouth: 0.8, back: 0.45, horn: 1.0, tail: 0.5 },
+  shadow: { eyes: 0.76, mouth: 1.1, back: 0.5, horn: 0.95, tail: 0.8 },
+  fire: { eyes: 0.75, mouth: 0.72, back: 0.65, horn: 0.72, tail: 0.62 },
+  noctis: { eyes: 0.74, mouth: 0.8, horn: 0.62, back: 0.4, tail: 0.72 },
+  maris: { eyes: 0.74, mouth: 0.8, back: 0.7, tail: 0.9 },
 }
 
 const MORFO_PART_HORIZONTAL_SCALE_OVERRIDES: Partial<
   Record<MorfoSpriteIdentity, Partial<Record<SpritePart, number>>>
 > = {
-  fire: { back: 0.75, horn: 0.65, tail: 0.62 },
+  fire: { back: 0.65, horn: 0.65, tail: 0.62 },
 }
 
 let spriteLoadStatus: SpriteLoadStatus = 'loading'
