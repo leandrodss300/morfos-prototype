@@ -1,0 +1,522 @@
+import type { BodyPart, Element } from '../engine/types.ts'
+
+export const MORFOS_SPRITE_SHEET = '/assets/sprites/morfos-modular-sheet.png'
+
+type SpritePart = BodyPart
+export type MorfoSpriteIdentity = Element | 'noctis' | 'maris'
+
+export interface NormalizedPivot {
+  x: number
+  y: number
+}
+
+export interface ModularMorfoSpriteOptions {
+  element: Element
+  name?: string
+  sourceParts?: readonly SpritePart[]
+  className?: string
+  flipHorizontal?: boolean
+}
+
+interface SpriteRect {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+interface SpriteCell {
+  canvas: HTMLCanvasElement
+  rect: SpriteRect
+  pivot: NormalizedPivot
+}
+
+interface CellMetrics {
+  rect: SpriteRect
+  pivot: NormalizedPivot
+}
+
+const COLUMN_X = [0, 448, 896, 1344, 1792, 2240] as const
+const COLUMN_WIDTH = 448
+const BODY_TARGET_AREA = 8800
+const SLOT_SIZE = 144
+const DRAW_SIZE = 144
+const DRAW_OFFSET = (DRAW_SIZE - SLOT_SIZE) / 2
+const SPRITE_IDENTITIES: readonly MorfoSpriteIdentity[] = [
+  'water',
+  'plant',
+  'shadow',
+  'fire',
+  'noctis',
+  'maris',
+]
+
+const ROW_BANDS = {
+  body: { y: 0, height: 390 },
+  eyes: { y: 390, height: 185 },
+  mouth: { y: 575, height: 185 },
+  horn: { y: 760, height: 260 },
+  back: { y: 1020, height: 260 },
+  tail: { y: 1280, height: 232 },
+} as const
+
+const LAYER_COLUMNS: Record<keyof typeof ROW_BANDS, Record<MorfoSpriteIdentity, number>> = {
+  body: {
+    water: 0,
+    plant: 1,
+    shadow: 2,
+    fire: 3,
+    noctis: 4,
+    maris: 5,
+  },
+  mouth: {
+    water: 0,
+    plant: 1,
+    shadow: 2,
+    fire: 3,
+    noctis: 4,
+    maris: 5,
+  },
+  eyes: {
+    water: 0,
+    plant: 1,
+    shadow: 2,
+    fire: 3,
+    noctis: 4,
+    maris: 5,
+  },
+  horn: {
+    water: 1, // Brown curls fit Aqua better than the plant sprouts in column 0.
+    plant: 1,
+    shadow: 5, // Column 5 supplies Umbra's dark spikes instead of column 2's fire-like crown.
+    fire: 2, // Flame plume instead of column 3's coral antlers.
+    noctis: 4,
+    maris: 3, // Coral antlers suit Maris better than the dark spikes in column 5.
+  },
+  back: {
+    water: 0,
+    plant: 1,
+    shadow: 5, // Dark smoke/spines instead of column 2's fiery back piece.
+    fire: 2, // Igneo's rock armor instead of column 3's crystals.
+    noctis: 5, // Noctis's dark wing instead of column 4's cyan fin.
+    maris: 4, // Maris's cyan fin instead of column 5's dark spines.
+  },
+  tail: {
+    water: 0,
+    plant: 1,
+    shadow: 3, // Purple segmented curl instead of column 2's flame plume.
+    fire: 2, // Flame plume instead of column 3's segmented curl.
+    noctis: 5, // Dark wisps instead of column 4's cyan fin.
+    maris: 4, // Cyan fin instead of column 5's dark wisps.
+  },
+}
+
+const FALLBACK_COLORS: Record<Element, string> = {
+  water: '#38bdf8',
+  plant: '#4ade80',
+  shadow: '#a78bfa',
+  fire: '#fb923c',
+}
+
+const LAYER_ORDER: readonly (SpritePart | 'body')[] = ['tail', 'back', 'body', 'eyes', 'mouth', 'horn']
+const GRID_ROWS: readonly (keyof typeof ROW_BANDS)[] = ['body', 'eyes', 'mouth', 'horn', 'back', 'tail']
+type SpriteLoadStatus = 'loading' | 'error' | 'ready'
+
+export const MORFO_SOCKETS: Record<MorfoSpriteIdentity, Record<SpritePart, NormalizedPivot>> = {
+  water: {
+    eyes: { x: 0.5, y: 0.4 }, mouth: { x: 0.5, y: 0.62 },
+    horn: { x: 0.48, y: 0.1 },
+    back: { x: 0.26, y: 0.25 }, tail: { x: 0.12, y: 0.78 },
+  },
+  plant: {
+    eyes: { x: 0.5, y: 0.37 }, mouth: { x: 0.5, y: 0.58 },
+    horn: { x: 0.52, y: 0.16 },
+    back: { x: 0.08, y: 0.22 }, tail: { x: 0.36, y: 0.72 },
+  },
+  shadow: {
+    eyes: { x: 0.5, y: 0.4 }, mouth: { x: 0.5, y: 0.62 },
+    horn: { x: 0.5, y: 0.08 },
+    back: { x: 0.28, y: 0.36 }, tail: { x: 0.31, y: 0.82 },
+  },
+  fire: {
+    eyes: { x: 0.5, y: 0.4 }, mouth: { x: 0.5, y: 0.62 },
+    horn: { x: 0.5, y: 0.16 },
+    back: { x: 0.18, y: 0.53 }, tail: { x: 0.32, y: 0.75 },
+  },
+  noctis: {
+    eyes: { x: 0.5, y: 0.38 }, mouth: { x: 0.5, y: 0.58 },
+    horn: { x: 0.5, y: 0.1 },
+    back: { x: 0.14, y: 0.67 }, tail: { x: 0.12, y: 0.76 },
+  },
+  maris: {
+    eyes: { x: 0.5, y: 0.4 }, mouth: { x: 0.5, y: 0.62 },
+    horn: { x: 0.5, y: 0.04 },
+    back: { x: 0.3, y: 0.34 }, tail: { x: 0.2, y: 0.74 },
+  },
+}
+
+export const MORFO_PART_SCALES: Record<SpritePart, number> = {
+  tail: 0.9,
+  back: 0.82,
+  eyes: 1,
+  mouth: 1.15,
+  horn: 0.82,
+}
+
+const MORFO_PART_SCALE_OVERRIDES: Partial<
+  Record<MorfoSpriteIdentity, Partial<Record<SpritePart, number>>>
+> = {
+  water: { back: 0.72, horn: 0.72 },
+  plant: { back: 0.42, horn: 0.8, tail: 0.78 },
+  shadow: { mouth: 1.45, tail: 0.64 },
+  fire: { back: 0.6, horn: 0.72, tail: 0.62 },
+  noctis: { horn: 0.46, back: 0.5, tail: 0.72 },
+}
+
+const MORFO_PART_HORIZONTAL_SCALE_OVERRIDES: Partial<
+  Record<MorfoSpriteIdentity, Partial<Record<SpritePart, number>>>
+> = {
+  water: { horn: 0.78 },
+  fire: { back: 0.58, horn: 0.65, tail: 0.62 },
+  noctis: { horn: 0.5 },
+}
+
+let spriteLoadStatus: SpriteLoadStatus = 'loading'
+let spriteLoadPromise: Promise<boolean> | undefined
+let spriteAtlasImage: HTMLImageElement | undefined
+let isolatedCells = new Map<string, SpriteCell | null>()
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => {
+    const entities: Record<string, string> = {
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+    }
+    return entities[character]
+  })
+}
+
+function getSpriteIdentity(element: Element, name?: string): MorfoSpriteIdentity {
+  const specialName = name?.toLowerCase()
+  if (specialName === 'noctis') return 'noctis'
+  if (specialName === 'maris') return 'maris'
+  return element
+}
+
+function getCellBounds(column: number, row: keyof typeof ROW_BANDS): SpriteRect {
+  const band = ROW_BANDS[row]
+  return {
+    x: COLUMN_X[column],
+    y: band.y,
+    width: COLUMN_WIDTH,
+    height: band.height,
+  }
+}
+
+function getSpriteCell(identity: MorfoSpriteIdentity, row: keyof typeof ROW_BANDS): SpriteCell | null {
+  const column = LAYER_COLUMNS[row][identity]
+  const key = `${row}:${column}`
+  return isolatedCells.get(key) ?? null
+}
+
+function getSharedBodyScale(identity: MorfoSpriteIdentity, bodyRect: SpriteRect): number {
+  const aqua = getSpriteCell('water', 'body')
+  const maris = getSpriteCell('maris', 'body')
+  if (!aqua || !maris) return 1
+
+  if (identity === 'shadow') {
+    return Math.sqrt(BODY_TARGET_AREA / (bodyRect.width * bodyRect.height))
+  }
+
+  const aquaScale = Math.sqrt(BODY_TARGET_AREA / (aqua.rect.width * aqua.rect.height))
+  const marisScale = Math.sqrt(BODY_TARGET_AREA / (maris.rect.width * maris.rect.height))
+  const referenceScale = (aquaScale + marisScale) / 2
+  const widestBody = SPRITE_IDENTITIES.reduce((widest, identity) => {
+    const body = getSpriteCell(identity, 'body')
+    return Math.max(widest, body?.rect.width ?? 0)
+  }, 0)
+  return Math.min(referenceScale, SLOT_SIZE / widestBody)
+}
+
+function measureCellCanvas(canvas: HTMLCanvasElement): CellMetrics | null {
+  const context = canvas.getContext('2d', { willReadFrequently: true })
+  if (!context) throw new Error('Unable to create offscreen canvas for sprite trimming.')
+
+  const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data
+  const safeMargin = 3
+  let minX = canvas.width
+  let minY = canvas.height
+  let maxX = -1
+  let maxY = -1
+  let totalAlpha = 0
+  let weightedX = 0
+  let weightedY = 0
+  for (let index = 0; index < canvas.width * canvas.height; index += 1) {
+    const alpha = pixels[index * 4 + 3]
+    if (alpha === 0) continue
+    const x = index % canvas.width
+    const y = Math.floor(index / canvas.width)
+    minX = Math.min(minX, x)
+    minY = Math.min(minY, y)
+    maxX = Math.max(maxX, x)
+    maxY = Math.max(maxY, y)
+    totalAlpha += alpha
+    weightedX += (x + 0.5) * alpha
+    weightedY += (y + 0.5) * alpha
+  }
+  if (maxX < minX || maxY < minY) return null
+
+  const left = Math.max(0, minX - safeMargin)
+  const top = Math.max(0, minY - safeMargin)
+  const right = Math.min(canvas.width, maxX + safeMargin + 1)
+  const bottom = Math.min(canvas.height, maxY + safeMargin + 1)
+  const rect = { x: left, y: top, width: right - left, height: bottom - top }
+  return {
+    rect,
+    pivot: {
+      x: (weightedX / totalAlpha - rect.x) / rect.width,
+      y: (weightedY / totalAlpha - rect.y) / rect.height,
+    },
+  }
+}
+
+function isolateAtlasCells(image: HTMLImageElement): Map<string, SpriteCell | null> {
+  const cells = new Map<string, SpriteCell | null>()
+  for (const row of GRID_ROWS) {
+    for (let column = 0; column < COLUMN_X.length; column += 1) {
+      const bounds = getCellBounds(column, row)
+      const canvas = document.createElement('canvas')
+      canvas.width = bounds.width
+      canvas.height = bounds.height
+      const context = canvas.getContext('2d')
+      if (!context) throw new Error(`Unable to create canvas for ${row}:${column}.`)
+      context.drawImage(
+        image,
+        bounds.x,
+        bounds.y,
+        bounds.width,
+        bounds.height,
+        0,
+        0,
+        bounds.width,
+        bounds.height,
+      )
+
+      const metrics = measureCellCanvas(canvas)
+      cells.set(`${row}:${column}`, metrics ? { canvas, ...metrics } : null)
+    }
+  }
+  return cells
+}
+
+function isSpriteDebugEnabled(): boolean {
+  return typeof location !== 'undefined' &&
+    new URLSearchParams(location.search).get('spriteDebug') === '1'
+}
+
+export function preloadMorfoSpriteAtlas(): Promise<boolean> {
+  if (spriteLoadPromise) return spriteLoadPromise
+  if (typeof Image === 'undefined') {
+    spriteLoadStatus = 'error'
+    spriteLoadPromise = Promise.resolve(false)
+    return spriteLoadPromise
+  }
+
+  spriteLoadPromise = new Promise((resolve) => {
+    const image = new Image()
+    image.onload = () => {
+      if (image.naturalWidth !== 2688 || image.naturalHeight !== 1512) {
+        spriteLoadStatus = 'error'
+        updateRenderedSpriteStatuses()
+        resolve(false)
+        return
+      }
+      try {
+        isolatedCells = isolateAtlasCells(image)
+        spriteAtlasImage = image
+        spriteLoadStatus = 'ready'
+        updateRenderedSpriteStatuses()
+        resolve(true)
+      } catch (error) {
+        console.error('Failed to trim Morfos sprite atlas.', error)
+        spriteLoadStatus = 'error'
+        updateRenderedSpriteStatuses()
+        resolve(false)
+      }
+    }
+    image.onerror = () => {
+      spriteLoadStatus = 'error'
+      updateRenderedSpriteStatuses()
+      resolve(false)
+    }
+    image.src = MORFOS_SPRITE_SHEET
+  })
+  return spriteLoadPromise
+}
+
+function drawMorfoSprite(container: HTMLElement): boolean {
+  const canvas = container.querySelector<HTMLCanvasElement>('.morfo-atlas-canvas')
+  const context = canvas?.getContext('2d')
+  if (!canvas || !context) return false
+
+  const element = container.dataset.spriteElement as Element | undefined
+  if (!element) return false
+
+  const identity = getSpriteIdentity(element, container.dataset.spriteName)
+  const sockets = MORFO_SOCKETS[identity]
+  const bodyCell = getSpriteCell(identity, 'body')
+  if (!bodyCell) return false
+  const bodyRect = bodyCell.rect
+  const sourceParts = new Set(
+    (container.dataset.spriteParts ?? '')
+      .split(',')
+      .filter((part): part is SpritePart => LAYER_ORDER.includes(part as SpritePart)),
+  )
+  const debug = isSpriteDebugEnabled()
+  const bodyScale = getSharedBodyScale(identity, bodyRect)
+  const bodyWidth = bodyRect.width * bodyScale
+  const bodyHeight = bodyRect.height * bodyScale
+  const bodyX = (canvas.width - bodyWidth) / 2
+  const bodyY = (canvas.height - bodyHeight) / 2
+  const flipHorizontal = container.dataset.spriteFlip === 'true'
+
+  context.clearRect(0, 0, canvas.width, canvas.height)
+  context.imageSmoothingEnabled = false
+  context.save()
+  if (flipHorizontal) {
+    context.translate(canvas.width, 0)
+    context.scale(-1, 1)
+  }
+
+  for (const layer of LAYER_ORDER) {
+    if (layer !== 'body' && !sourceParts.has(layer)) continue
+    const cell = getSpriteCell(identity, layer)
+    if (!cell) continue
+    const rect = cell.rect
+
+    let x = bodyX
+    let y = bodyY
+    let width = bodyWidth
+    let height = bodyHeight
+    if (layer !== 'body') {
+      const partScale = MORFO_PART_SCALE_OVERRIDES[identity]?.[layer] ?? MORFO_PART_SCALES[layer]
+      const horizontalScale = MORFO_PART_HORIZONTAL_SCALE_OVERRIDES[identity]?.[layer] ?? partScale
+      width = rect.width * bodyScale * horizontalScale
+      height = rect.height * bodyScale * partScale
+      const socket = sockets[layer]
+      const pivot = cell.pivot
+      x = bodyX + socket.x * bodyWidth - pivot.x * width
+      y = bodyY + socket.y * bodyHeight - pivot.y * height
+    }
+
+    context.save()
+    if (identity === 'shadow' && layer === 'mouth') {
+      context.filter = 'brightness(2.2) contrast(1.15)'
+    }
+    context.drawImage(cell.canvas, rect.x, rect.y, rect.width, rect.height, x, y, width, height)
+    context.restore()
+    if (debug) {
+      context.save()
+      context.strokeStyle = 'rgba(255,255,255,0.65)'
+      context.lineWidth = 1
+      context.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1)
+      context.beginPath()
+      context.moveTo(x + width / 2, y)
+      context.lineTo(x + width / 2, y + height)
+      context.moveTo(x, y + height / 2)
+      context.lineTo(x + width, y + height / 2)
+      context.stroke()
+      context.restore()
+    }
+  }
+  context.restore()
+  return true
+}
+
+function updateRenderedSpriteStatuses(): void {
+  if (typeof document === 'undefined') return
+  document.querySelectorAll<HTMLElement>('.morfo-atlas').forEach((container) => {
+    const fallback = container.querySelector<HTMLElement>('.morfo-atlas-fallback')
+    if (spriteLoadStatus === 'ready' && spriteAtlasImage) {
+      const drawn = drawMorfoSprite(container)
+      container.dataset.spriteStatus = drawn ? 'ready' : 'error'
+      if (fallback) {
+        fallback.hidden = drawn
+        fallback.style.display = drawn ? 'none' : 'grid'
+        if (drawn) fallback.textContent = ''
+      }
+    } else {
+      container.dataset.spriteStatus = spriteLoadStatus
+      if (fallback) {
+        fallback.hidden = false
+        fallback.style.display = 'grid'
+      }
+      const canvas = container.querySelector<HTMLCanvasElement>('.morfo-atlas-canvas')
+      const context = canvas?.getContext('2d')
+      if (canvas && context) context.clearRect(0, 0, canvas.width, canvas.height)
+    }
+  })
+}
+
+export function renderModularMorfo(options: ModularMorfoSpriteOptions): string {
+  void preloadMorfoSpriteAtlas()
+  const parts = new Set(options.sourceParts ?? [])
+  const fallbackLabel = escapeHtml((options.name ?? options.element).slice(0, 2).toUpperCase())
+  const fallbackStyle = [
+    'position:absolute',
+    'inset:0',
+    'display:grid',
+    'place-items:center',
+    `background:${FALLBACK_COLORS[options.element]}`,
+    'border:4px solid rgba(15,23,42,.8)',
+    'border-radius:42% 42% 35% 35%',
+    'color:#0f172a',
+    'font:bold 24px monospace',
+    'z-index:0',
+  ].join(';')
+  const containerStyle = [
+    'position:relative',
+    'display:inline-block',
+    `width:${SLOT_SIZE}px`,
+    `height:${SLOT_SIZE}px`,
+    'overflow:hidden',
+    'isolation:isolate',
+    'border:0',
+    'border-radius:0',
+    'background:transparent',
+    'box-shadow:none',
+  ].join(';')
+  const canvasStyle = [
+    'position:absolute',
+    `left:${-DRAW_OFFSET}px`,
+    `top:${-DRAW_OFFSET}px`,
+    `width:${DRAW_SIZE}px`,
+    `height:${DRAW_SIZE}px`,
+    'image-rendering:pixelated',
+    'z-index:1',
+  ].join(';')
+  const partsAttribute = LAYER_ORDER
+    .filter((part): part is SpritePart => part !== 'body' && parts.has(part))
+    .join(',')
+
+  if (spriteLoadStatus === 'ready') {
+    queueMicrotask(updateRenderedSpriteStatuses)
+  }
+
+  return `
+    <span class="morfo-atlas ${escapeHtml(options.className ?? '')}" role="img"
+      aria-label="${escapeHtml(options.name ?? options.element)}"
+      data-sprite-status="${spriteLoadStatus}"
+      data-sprite-element="${options.element}"
+      data-sprite-name="${escapeHtml(options.name ?? '')}"
+      data-sprite-parts="${partsAttribute}"
+      data-sprite-flip="${options.flipHorizontal ? 'true' : 'false'}"
+      style="${containerStyle}">
+      <span class="morfo-atlas-fallback" aria-hidden="true" ${spriteLoadStatus === 'ready' ? 'hidden' : ''} style="${fallbackStyle};display:${spriteLoadStatus === 'ready' ? 'none' : 'grid'}">${spriteLoadStatus === 'ready' ? '' : fallbackLabel}</span>
+      <canvas class="morfo-atlas-canvas" width="${DRAW_SIZE}" height="${DRAW_SIZE}" aria-hidden="true" style="${canvasStyle}"></canvas>
+    </span>
+  `
+}

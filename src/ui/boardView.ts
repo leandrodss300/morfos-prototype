@@ -1,4 +1,13 @@
-import type { Element, ShieldLayer } from '../engine/types.ts'
+import type { BodyPart, Element, ShieldLayer } from '../engine/types.ts'
+import { renderModularMorfo } from './spriteAtlas.ts'
+
+const DEFAULT_MORFO_SOURCE_PARTS = [
+  'tail',
+  'back',
+  'eyes',
+  'mouth',
+  'horn',
+] as const satisfies readonly BodyPart[]
 
 export interface MorfoViewState {
   id: string
@@ -11,6 +20,7 @@ export interface MorfoViewState {
   shieldLayers: ShieldLayer[]
   stunTrapActive: boolean
   poisonStacks: number
+  sourceParts?: readonly BodyPart[]
 }
 
 export interface BoardViewState {
@@ -83,9 +93,14 @@ export function renderMorfoStatus(
       <div class="status-icons" aria-label="Estados do Morfo">
         ${buffs}${debuffs}${stunTrap}${shield}${poison}
       </div>
-      <div class="morfo-sprite" aria-label="${escapeHtml(morfo.name)}">
-        <span class="morfo-eye"></span>
-        <span class="morfo-eye"></span>
+      <div style="display:flex;justify-content:center;overflow:hidden;width:100%;height:144px">
+        ${renderModularMorfo({
+          element: morfo.element,
+          name: morfo.name,
+          sourceParts: morfo.sourceParts ?? DEFAULT_MORFO_SOURCE_PARTS,
+          className: 'morfo-atlas-slot',
+          flipHorizontal: selection.side === 'enemy',
+        })}
       </div>
       <strong>${escapeHtml(morfo.name)}</strong>
       <div class="hp-bar" aria-label="Vida ${morfo.hp}/${morfo.maxHp}">
