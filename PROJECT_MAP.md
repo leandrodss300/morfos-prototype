@@ -15,3 +15,11 @@
 - `src/engine/tests/combatRules.test.ts` — Testes obrigatórios das regras.
 - Etapas 1–5 concluídas.
 - `src/main.ts` e `src/ui/` já possuem seleção de Morfo/alvo, fila e execução de combo, encerramento de turno, teto de energia 15 e reset.
+- `src/ui/spriteAtlas.ts` — Sprites modulares dos seis Morfos (Aqua, Flora, Umbra, Igneo, Noctis, Maris): recorte limpo da folha, mini-rig estilo Spine (ossos `root → body → peças`, slots em ordem de desenho, attachments ancorados pela raiz), sockets/âncoras/rotações/escalas por tabela, idle flutuante animando os ossos e `?spriteDebug=1` desenhando o esqueleto. Não alterar `src/engine/` nem `src/main.ts` para ajustes visuais.
+- `public/assets/sprites/morfos-modular-sheet.jpeg` — Folha nova dos modelos (20/12/2026, fundo branco, corpos redondos tipo bolinha, peças limpas por coluna própria: `body`, `eyes`, `mouth`, `horn`, `back`, `tail`).
+- `public/assets/sprites/morfos-modular-sheet.png` — Conversão da folha nova com fundo branco tornado transparente por código; é o arquivo que o jogo carrega (`MORFOS_SPRITE_SHEET`).
+- `TECNOLOGIA_ENCAIXE_PARTES.md` — Pesquisa Axie/Spine e tecnologia de encaixe trazida para o Morfos, com a evolução do padrão de encaixe (contorno traseiro, três pontos, esqueleto da Aqua).
+- `RELATORIO_AJUSTE_VISUAL.md` — Relatório do ajuste visual dos sprites.
+- `RELATORIO_ESTADO_PROJETO.md` — Relatório de estado do projeto, atualizado com o trabalho de 20/12/2026.
+- `tmp/` — Não versionada: backups, montagens, referências e exemplos do Leandro (`referencia.png`, `modelo-igneo.png`, `corpo-vazio.png`, `demarcacao.png`, `exemplo-aqua.png`, `exemplo-flora.png`, `exemplo-igneo.png`, `exemplo-maris.png`, `modelo-pontos.png`) e o backup aprovado `spriteAtlas-PERFEITO-2026-12-20.ts` (+ `montage-PERFEITO-2026-12-20.png`), para voltar se um teste der errado.
+- Estado visual em 20/12/2026: encaixes aprovados pelo Leandro ("ficou perfeito, estão todos perfeitamente alinhados") e, depois, teste de aleatoriedade no próprio jogo (localhost/F5) com o esqueleto da Aqua aplicado aos três da esquerda e espelhado nos três da direita, todos com a mesma costa (a da Aqua) atrás do corpo. Commits no PC do Leandro seguem pendentes.

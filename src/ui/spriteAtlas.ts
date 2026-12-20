@@ -45,7 +45,7 @@ interface CellMetrics {
 
 const COLUMN_X = [0, 448, 896, 1344, 1792, 2240] as const
 const COLUMN_WIDTH = 448
-const BODY_TARGET_AREA = 8400 // corpo menor deixa margem no slot para back/tail/horn aparecerem
+const BODY_TARGET_AREA = 8400 // tamanho da referencia enviada pelo Leandro (20/12); 9000 ficou grande demais
 const SLOT_SIZE = 144
 const DRAW_SIZE = 144
 const DRAW_OFFSET = (DRAW_SIZE - SLOT_SIZE) / 2
@@ -58,64 +58,46 @@ const SPRITE_IDENTITIES: readonly MorfoSpriteIdentity[] = [
   'maris',
 ]
 
+// Folha nova do Leandro (20/12/2026): corpos redondos tipo bolinha e pecas
+// limpas por coluna; fundo branco convertido para transparente por codigo.
 const ROW_BANDS = {
-  body: { y: 0, height: 390 },
-  eyes: { y: 390, height: 185 },
-  mouth: { y: 575, height: 185 },
-  horn: { y: 760, height: 260 },
-  back: { y: 1020, height: 260 },
-  tail: { y: 1280, height: 232 },
+  body: { y: 0, height: 320 },
+  eyes: { y: 320, height: 150 },
+  mouth: { y: 470, height: 110 },
+  horn: { y: 580, height: 270 },
+  back: { y: 850, height: 350 },
+  tail: { y: 1200, height: 312 },
 } as const
 
+// Cada Morfo usa as pecas da propria coluna na folha nova.
 const LAYER_COLUMNS: Record<keyof typeof ROW_BANDS, Record<MorfoSpriteIdentity, number>> = {
-  body: {
-    water: 0,
-    plant: 1,
-    shadow: 2,
-    fire: 3,
-    noctis: 4,
-    maris: 5,
-  },
-  mouth: {
-    water: 0,
-    plant: 1,
-    shadow: 2,
-    fire: 3,
-    noctis: 4,
-    maris: 5,
-  },
-  eyes: {
-    water: 0,
-    plant: 1,
-    shadow: 2,
-    fire: 3,
-    noctis: 4,
-    maris: 5,
-  },
-  horn: {
-    water: 0, // Broto da coluna 0, como no alvo visual (casco + broto no Aqua).
-    plant: 1,
-    shadow: 5, // Column 5 supplies Umbra's dark spikes instead of column 2's fire-like crown.
-    fire: 2, // Flame plume instead of column 3's coral antlers.
-    noctis: 4,
-    maris: 3, // Coral antlers suit Maris better than the dark spikes in column 5.
-  },
-  back: {
-    water: 0,
-    plant: 1,
-    shadow: 5, // Dark smoke/spines instead of column 2's fiery back piece.
-    fire: 2, // Igneo's rock armor instead of column 3's crystals.
-    noctis: 5, // Noctis's dark wing instead of column 4's cyan fin.
-    maris: 4, // Maris's cyan fin instead of column 5's dark spines.
-  },
-  tail: {
-    water: 0,
-    plant: 1,
-    shadow: 5, // Fumaça escura da coluna 5, como no alvo visual do Umbra.
-    fire: 2, // Flame plume instead of column 3's segmented curl.
-    noctis: 5, // Dark wisps instead of column 4's cyan fin.
-    maris: 4, // Cyan fin instead of column 5's dark wisps.
-  },
+  body: { water: 0, plant: 1, shadow: 2, fire: 3, noctis: 4, maris: 5 },
+  mouth: { water: 0, plant: 1, shadow: 2, fire: 3, noctis: 4, maris: 5 },
+  eyes: { water: 0, plant: 1, shadow: 2, fire: 3, noctis: 4, maris: 5 },
+  horn: { water: 0, plant: 1, shadow: 2, fire: 3, noctis: 4, maris: 5 },
+  back: { water: 0, plant: 0, shadow: 0, fire: 0, noctis: 0, maris: 0 },
+  tail: { water: 0, plant: 1, shadow: 2, fire: 3, noctis: 4, maris: 5 },
+}
+
+// TESTE DE ALEATORIEDADE (pedido do Leandro em 20/12/2026): troca as pecas
+// entre os corpos a cada carregamento da pagina, para conferir no jogo se o
+// encaixe aprendido funciona em qualquer combinacao. O corpo de cada Morfo
+// fica; olhos, boca, chifre, costa e cauda sao embaralhados entre eles.
+// Para voltar ao perfeito: restaurar tmp/spriteAtlas-PERFEITO-2026-12-20.ts
+const RANDOM_PART_TEST = true
+if (RANDOM_PART_TEST) {
+  const identities: MorfoSpriteIdentity[] = ['water', 'plant', 'shadow', 'fire', 'noctis', 'maris']
+  const partRows: (keyof typeof ROW_BANDS)[] = ['eyes', 'mouth', 'horn', 'tail']
+  for (const row of partRows) {
+    const columns = identities.map((identity) => LAYER_COLUMNS[row][identity])
+    for (let i = columns.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1))
+      ;[columns[i], columns[j]] = [columns[j], columns[i]]
+    }
+    identities.forEach((identity, index) => {
+      LAYER_COLUMNS[row][identity] = columns[index]
+    })
+  }
 }
 
 const FALLBACK_COLORS: Record<Element, string> = {
@@ -131,39 +113,35 @@ const GRID_ROWS: readonly (keyof typeof ROW_BANDS)[] = ['body', 'eyes', 'mouth',
 type SpriteLoadStatus = 'loading' | 'error' | 'ready'
 
 export const MORFO_SOCKETS: Record<MorfoSpriteIdentity, Record<SpritePart, NormalizedPivot>> = {
-  // Sockets em fração do bbox limpo do body (podem sair de 0..1). O centro de massa
-  // da peça cai no socket. eyes/mouth: posição absoluta. horn/back: y é deslocamento a
-  // partir da COROA medida do corpo (BodyProfile.crown). tail: x é deslocamento a partir
-  // da BORDA TRASEIRA medida do corpo na linha y.
   water: {
-    eyes: { x: 0.5, y: 0.5 }, mouth: { x: 0.52, y: 0.68 },
-    horn: { x: 0.58, y: -0.07 },
-    back: { x: 0.2, y: 0.11 }, tail: { x: -0.06, y: 0.84 },
+    eyes: { x: 0.55, y: 0.48 }, mouth: { x: 0.56, y: 0.68 },
+    horn: { x: 0.5, y: 0.028 },
+    back: { x: 0.258, y: 0.35 }, tail: { x: 0.02, y: 0.85 },
   },
   plant: {
-    eyes: { x: 0.5, y: 0.5 }, mouth: { x: 0.5, y: 0.68 },
-    horn: { x: 0.5, y: 0.04 },
-    back: { x: 0.2, y: -0.08 }, tail: { x: 0.05, y: 0.82 },
+    eyes: { x: 0.55, y: 0.48 }, mouth: { x: 0.56, y: 0.68 },
+    horn: { x: 0.5, y: 0.028 },
+    back: { x: 0.258, y: 0.35 }, tail: { x: 0.02, y: 0.85 },
   },
   shadow: {
-    eyes: { x: 0.5, y: 0.48 }, mouth: { x: 0.5, y: 0.66 },
-    horn: { x: 0.5, y: 0.01 },
-    back: { x: 0.14, y: 0.12 }, tail: { x: -0.02, y: 0.8 },
+    eyes: { x: 0.55, y: 0.48 }, mouth: { x: 0.56, y: 0.68 },
+    horn: { x: 0.5, y: 0.028 },
+    back: { x: 0.258, y: 0.35 }, tail: { x: 0.02, y: 0.85 },
   },
   fire: {
-    eyes: { x: 0.5, y: 0.46 }, mouth: { x: 0.5, y: 0.66 },
-    horn: { x: 0.5, y: -0.07 },
-    back: { x: 0.24, y: -0.03 }, tail: { x: 0.04, y: 0.78 },
+    eyes: { x: 0.55, y: 0.48 }, mouth: { x: 0.56, y: 0.68 },
+    horn: { x: 0.5, y: 0.028 },
+    back: { x: 0.258, y: 0.35 }, tail: { x: 0.02, y: 0.85 },
   },
   noctis: {
-    eyes: { x: 0.5, y: 0.46 }, mouth: { x: 0.5, y: 0.65 },
-    horn: { x: 0.5, y: -0.07 },
-    back: { x: 0.06, y: 0.35 }, tail: { x: 0.06, y: 0.84 },
+    eyes: { x: 0.55, y: 0.48 }, mouth: { x: 0.56, y: 0.68 },
+    horn: { x: 0.5, y: 0.028 },
+    back: { x: 0.258, y: 0.35 }, tail: { x: 0.02, y: 0.85 },
   },
   maris: {
-    eyes: { x: 0.5, y: 0.46 }, mouth: { x: 0.5, y: 0.66 },
-    horn: { x: 0.5, y: -0.06 },
-    back: { x: 0.3, y: 0.02 }, tail: { x: 0.08, y: 0.8 },
+    eyes: { x: 0.55, y: 0.48 }, mouth: { x: 0.56, y: 0.68 },
+    horn: { x: 0.5, y: 0.028 },
+    back: { x: 0.258, y: 0.35 }, tail: { x: 0.02, y: 0.85 },
   },
 }
 
@@ -178,18 +156,99 @@ export const MORFO_PART_SCALES: Record<SpritePart, number> = {
 const MORFO_PART_SCALE_OVERRIDES: Partial<
   Record<MorfoSpriteIdentity, Partial<Record<SpritePart, number>>>
 > = {
-  water: { eyes: 0.7, mouth: 0.8, back: 0.82, horn: 0.58, tail: 0.85 },
-  plant: { eyes: 0.68, mouth: 0.8, back: 0.55, horn: 1.08, tail: 0.68 },
-  shadow: { eyes: 0.78, mouth: 1.1, back: 0.64, horn: 1.1, tail: 0.95 },
-  fire: { eyes: 0.76, mouth: 0.72, back: 0.85, horn: 0.85, tail: 0.85 },
-  noctis: { eyes: 0.76, mouth: 0.8, horn: 0.88, back: 0.5, tail: 0.8 },
-  maris: { eyes: 0.76, mouth: 0.8, back: 0.85, horn: 0.88, tail: 1.05 },
+  water: { eyes: 0.8, mouth: 0.8, back: 0.85, horn: 0.7, tail: 0.6 },
+  plant: { eyes: 0.8, mouth: 0.8, back: 0.85, horn: 0.7, tail: 0.6 },
+  shadow: { eyes: 0.8, mouth: 0.8, back: 0.85, horn: 0.7, tail: 0.6 },
+  fire: { eyes: 0.8, mouth: 0.8, back: 0.85, horn: 0.7, tail: 0.6 },
+  noctis: { eyes: 0.8, mouth: 0.8, back: 0.85, horn: 0.7, tail: 0.6 },
+  maris: { eyes: 0.8, mouth: 0.8, back: 0.85, horn: 0.7, tail: 0.6 },
 }
 
 const MORFO_PART_HORIZONTAL_SCALE_OVERRIDES: Partial<
   Record<MorfoSpriteIdentity, Partial<Record<SpritePart, number>>>
 > = {
-  fire: { back: 0.85, horn: 0.8, tail: 0.85 },
+
+}
+
+// Encaixe pela raiz (piloto Aqua, 20/12/2026): em vez de posicionar a peca
+// pelo centro de massa, cada parte pode declarar onde fica a raiz que encosta
+// no corpo (ancora, em fracao da peca recortada), um angulo de rotacao em
+// graus em torno dessa raiz, um recorte da celula (quando a celula traz mais
+// de um elemento) e a ordem de camadas do Morfo (pecas atras do body tem a
+// raiz escondida, como na referencia). Sem entrada aqui, vale o comportamento
+// anterior: centro de massa, sem rotacao, sem recorte, LAYER_ORDER padrao.
+const MORFO_BODY_SCALES: Partial<
+  Record<MorfoSpriteIdentity, { x: number; y: number }>
+> = {
+  water: { x: 1, y: 1 },
+  plant: { x: 1, y: 1 },
+  shadow: { x: 1, y: 1 },
+  fire: { x: 1, y: 1 },
+  noctis: { x: 1, y: 1 },
+  maris: { x: 1, y: 1 },
+}
+
+// Corpos refeitos a partir da silhueta lisa da Aqua, recoloridos por codigo:
+// os detalhes dos corpos originais dificultavam o encaixe das pecas.
+const MORFO_BODY_FILTERS: Partial<Record<MorfoSpriteIdentity, string>> = {
+
+}
+
+const MORFO_LAYER_ORDERS: Partial<
+  Record<MorfoSpriteIdentity, readonly (SpritePart | 'body')[]>
+> = {
+  water: ['tail', 'back', 'body', 'horn', 'eyes', 'mouth'],
+  plant: ['tail', 'back', 'body', 'horn', 'eyes', 'mouth'],
+  shadow: ['tail', 'back', 'body', 'horn', 'eyes', 'mouth'],
+  fire: ['tail', 'back', 'body', 'horn', 'eyes', 'mouth'],
+  noctis: ['tail', 'back', 'body', 'horn', 'eyes', 'mouth'],
+  maris: ['tail', 'back', 'body', 'horn', 'eyes', 'mouth'],
+}
+
+const MORFO_PART_ANCHORS: Partial<
+  Record<MorfoSpriteIdentity, Partial<Record<SpritePart, NormalizedPivot>>>
+> = {
+  water: { horn: { x: 0.5, y: 0.9 }, back: { x: 0.5, y: 0.85 }, tail: { x: 0.85, y: 0.7 } },
+  plant: { horn: { x: 0.5, y: 0.9 }, back: { x: 0.5, y: 0.85 }, tail: { x: 0.85, y: 0.7 } },
+  shadow: { horn: { x: 0.5, y: 0.9 }, back: { x: 0.5, y: 0.85 }, tail: { x: 0.85, y: 0.7 } },
+  fire: { horn: { x: 0.5, y: 0.9 }, back: { x: 0.5, y: 0.85 }, tail: { x: 0.85, y: 0.7 } },
+  noctis: { horn: { x: 0.5, y: 0.9 }, back: { x: 0.5, y: 0.85 }, tail: { x: 0.85, y: 0.7 } },
+  maris: { horn: { x: 0.5, y: 0.9 }, back: { x: 0.5, y: 0.85 }, tail: { x: 0.85, y: 0.7 } },
+}
+
+const MORFO_PART_ROTATIONS: Partial<
+  Record<MorfoSpriteIdentity, Partial<Record<SpritePart, number>>>
+> = {
+  water: { back: -15 },
+  plant: { back: -15 },
+  shadow: { back: -15 },
+  fire: { back: -15 },
+  noctis: { back: -15 },
+  maris: { back: -15 },
+}
+
+interface PartCrop { x: number; y: number; width: number; height: number }
+const MORFO_PART_CROPS: Partial<
+  Record<MorfoSpriteIdentity, Partial<Record<SpritePart | 'body', PartCrop>>>
+> = {
+
+}
+
+// Offset do attachment em relacao ao osso, em px do slot (tecnica Spine:
+// a peca pode nascer deslocada do osso sem mover o osso).
+const MORFO_PART_OFFSETS: Partial<
+  Record<MorfoSpriteIdentity, Partial<Record<SpritePart, { x: number; y: number }>>>
+> = {
+
+}
+
+// Oclusao dividida (split slot): a peca e desenhada em duas metades, uma
+// atras do corpo e outra na frente, para a raiz ficar escondida e a ponta
+// aparecer -- como nos slots separados do Spine/Axie.
+interface PartSplit { splitY: number; behind: 'top' | 'bottom' }
+const MORFO_PART_SPLITS: Partial<
+  Record<MorfoSpriteIdentity, Partial<Record<SpritePart, PartSplit>>>
+> = {
 }
 
 let spriteLoadStatus: SpriteLoadStatus = 'loading'
@@ -486,7 +545,45 @@ export function preloadMorfoSpriteAtlas(): Promise<boolean> {
   return spriteLoadPromise
 }
 
-function drawMorfoSprite(container: HTMLElement): boolean {
+// Mini-rig estilo Spine (tecnologia trazida do Axie Infinity / Spine 2D):
+// o personagem e um esqueleto de ossos (bones) em hierarquia; cada slot e um
+// ponto de encaixe ligado a um osso, na ordem de desenho; o attachment e a
+// peca (recorte da folha) presa ao slot, com ancora na raiz. Trocar a peca de
+// um slot (skin) nao muda o esqueleto, e animar um osso move todas as pecas
+// filhas juntas -- e assim que o Axie monta cada criatura a partir dos genes
+// e anima idle/ataque sem redesenhar nada. Aqui o rig e montado a partir das
+// tabelas acima (sockets/ancoras/rotacoes/camadas = setup pose do Morfo).
+export interface MorfoRigBone {
+  name: string
+  parent?: string
+  x: number // posicao do osso no slot 144x144 (setup pose)
+  y: number
+  rotation: number // graus, em torno do proprio osso
+}
+
+export interface MorfoRigSlot {
+  name: string
+  bone: string
+  part: SpritePart | 'body'
+}
+
+export interface MorfoRig {
+  bones: MorfoRigBone[]
+  slots: MorfoRigSlot[] // ordem de desenho, de tras para frente
+}
+
+interface RigPlacement {
+  slot: MorfoRigSlot
+  bone: MorfoRigBone
+  cell: SpriteCell
+  rect: SpriteRect
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+function drawMorfoSprite(container: HTMLElement, timeMs = 0): boolean {
   const canvas = container.querySelector<HTMLCanvasElement>('.morfo-atlas-canvas')
   const context = canvas?.getContext('2d')
   if (!canvas || !context) return false
@@ -506,39 +603,59 @@ function drawMorfoSprite(container: HTMLElement): boolean {
   )
   const debug = isSpriteDebugEnabled()
   const bodyScale = getSharedBodyScale(identity, bodyRect)
-  const bodyWidth = bodyRect.width * bodyScale
-  const bodyHeight = bodyRect.height * bodyScale
+  const bodySquash = MORFO_BODY_SCALES[identity] ?? { x: 1, y: 1 }
+  const bodyWidth = bodyRect.width * bodyScale * bodySquash.x
+  const bodyHeight = bodyRect.height * bodyScale * bodySquash.y
   const bodyX = (canvas.width - bodyWidth) / 2
   const bodyY = (canvas.height - bodyHeight) / 2
   const flipHorizontal = container.dataset.spriteFlip === 'true'
 
-  context.clearRect(0, 0, canvas.width, canvas.height)
-  context.imageSmoothingEnabled = false
-  context.save()
-  if (flipHorizontal) {
-    context.translate(canvas.width, 0)
-    context.scale(-1, 1)
+  // Monta o rig (setup pose): osso root -> osso body -> um osso por peca,
+  // cada um na raiz da peca; slots na ordem de desenho do Morfo.
+  const rig: MorfoRig = {
+    bones: [
+      { name: 'root', x: canvas.width / 2, y: canvas.height / 2, rotation: 0 },
+      { name: 'body', parent: 'root', x: bodyX + bodyWidth / 2, y: bodyY + bodyHeight / 2, rotation: 0 },
+    ],
+    slots: [],
   }
-
-  for (const layer of LAYER_ORDER) {
+  const placements: RigPlacement[] = []
+  for (const layer of MORFO_LAYER_ORDERS[identity] ?? LAYER_ORDER) {
     if (layer !== 'body' && !sourceParts.has(layer)) continue
     const cell = getSpriteCell(identity, layer)
     if (!cell) continue
-    const rect = cell.rect
+    let rect = cell.rect
+    const crop = MORFO_PART_CROPS[identity]?.[layer]
+    if (crop) {
+      rect = {
+        x: rect.x + crop.x * rect.width,
+        y: rect.y + crop.y * rect.height,
+        width: crop.width * rect.width,
+        height: crop.height * rect.height,
+      }
+    }
 
     let x = bodyX
     let y = bodyY
     let width = bodyWidth
     let height = bodyHeight
+    if (layer === 'body' && crop) {
+      // Recorte do corpo (ex.: tirar o bico de gota) sem esticar de volta.
+      x = bodyX + crop.x * bodyWidth
+      y = bodyY + crop.y * bodyHeight
+      width = crop.width * bodyWidth
+      height = crop.height * bodyHeight
+    }
+    let bone: MorfoRigBone = rig.bones[1]
     if (layer !== 'body') {
       const partScale = MORFO_PART_SCALE_OVERRIDES[identity]?.[layer] ?? MORFO_PART_SCALES[layer]
       const horizontalScale = MORFO_PART_HORIZONTAL_SCALE_OVERRIDES[identity]?.[layer] ?? partScale
       width = rect.width * bodyScale * horizontalScale
       height = rect.height * bodyScale * partScale
       const socket = sockets[layer]
-      const pivot = cell.pivot
-      // horn/back: socket.y é deslocamento a partir da coroa do corpo.
-      // tail: socket.x é deslocamento a partir da borda traseira (esquerda) na linha socket.y.
+      const pivot = MORFO_PART_ANCHORS[identity]?.[layer] ?? cell.pivot
+      // horn/back: socket.y e deslocamento a partir da coroa do corpo.
+      // tail: socket.x e deslocamento a partir da borda traseira (esquerda) na linha socket.y.
       let socketX = socket.x
       let socketY = socket.y
       const profile = bodyCell.profile
@@ -550,38 +667,174 @@ function drawMorfoSprite(container: HTMLElement): boolean {
           socketX = profile.rowLeft[row] + socket.x
         }
       }
-      x = bodyX + socketX * bodyWidth - pivot.x * width
-      y = bodyY + socketY * bodyHeight - pivot.y * height
+      const offset = MORFO_PART_OFFSETS[identity]?.[layer] ?? { x: 0, y: 0 }
+      bone = {
+        name: layer,
+        parent: 'body',
+        x: bodyX + socketX * bodyWidth + offset.x,
+        y: bodyY + socketY * bodyHeight + offset.y,
+        rotation: MORFO_PART_ROTATIONS[identity]?.[layer] ?? 0,
+      }
+      rig.bones.push(bone)
+      x = bone.x - pivot.x * width
+      y = bone.y - pivot.y * height
     }
+    const slot: MorfoRigSlot = { name: layer, bone: bone.name, part: layer }
+    rig.slots.push(slot)
+    placements.push({ slot, bone, cell, rect, x, y, width, height })
+  }
 
+  // Expande pecas com split em duas metades: uma atras do body, outra no slot.
+  const splitPlacements: RigPlacement[] = []
+  for (const placement of placements) {
+    const split = placement.slot.part !== 'body'
+      ? MORFO_PART_SPLITS[identity]?.[placement.slot.part]
+      : undefined
+    if (!split) {
+      splitPlacements.push(placement)
+      continue
+    }
+    const halves = [
+      { from: 0, to: split.splitY, behind: split.behind === 'top' },
+      { from: split.splitY, to: 1, behind: split.behind === 'bottom' },
+    ]
+    for (const half of halves) {
+      const sub: RigPlacement = {
+        ...placement,
+        rect: {
+          x: placement.rect.x,
+          y: placement.rect.y + half.from * placement.rect.height,
+          width: placement.rect.width,
+          height: (half.to - half.from) * placement.rect.height,
+        },
+        y: placement.y + half.from * placement.height,
+        height: (half.to - half.from) * placement.height,
+      }
+      if (half.behind) {
+        const bodyIndex = splitPlacements.findIndex((entry) => entry.slot.part === 'body')
+        splitPlacements.splice(bodyIndex < 0 ? splitPlacements.length : bodyIndex, 0, sub)
+      } else {
+        splitPlacements.push(sub)
+      }
+    }
+  }
+  placements.length = 0
+  placements.push(...splitPlacements)
+
+  // Idle flutuante: anima os ossos, nao as pecas soltas. O osso root sobe e
+  // desce, o body respira (escala) e os ossos filhos herdam; tail/horn/back
+  // balancam com atraso, como animacao secundaria do Spine. A fase varia por
+  // Morfo para nao flutuarem todos em sincronia.
+  if (timeMs > 0) {
+    const phase = [...identity].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) * 0.7
+    const t = (timeMs / 2400) * Math.PI * 2 + phase
+    const bob = Math.sin(t) * 2.5
+    const breatheY = 1 + Math.sin(t) * 0.015
+    const breatheX = 1 - Math.sin(t) * 0.01
+    const centerX = bodyX + bodyWidth / 2
+    const bottomY = bodyY + bodyHeight
+    const sway: Partial<Record<SpritePart, number>> = {
+      tail: Math.sin(t - 0.9) * 4,
+      horn: Math.sin(t - 0.5) * 2,
+      back: Math.sin(t - 0.7) * 1.5,
+    }
+    for (const bone of rig.bones) {
+      bone.x = centerX + (bone.x - centerX) * breatheX
+      bone.y = bottomY + (bone.y - bottomY) * breatheY + bob
+      const extra = sway[bone.name as SpritePart]
+      if (extra) bone.rotation += extra
+    }
+    for (const placement of placements) {
+      placement.x = centerX + (placement.x - centerX) * breatheX
+      placement.width *= breatheX
+      placement.y = bottomY + (placement.y - bottomY) * breatheY + bob
+      placement.height *= breatheY
+    }
+  }
+
+  context.clearRect(0, 0, canvas.width, canvas.height)
+  context.imageSmoothingEnabled = false
+  context.save()
+  if (flipHorizontal) {
+    context.translate(canvas.width, 0)
+    context.scale(-1, 1)
+  }
+
+  // Desenha os slots na ordem do rig, cada attachment seguindo o seu osso.
+  for (const { slot, bone, cell, rect, x, y, width, height } of placements) {
+    const layer = slot.part
     context.save()
     if (identity === 'shadow' && layer === 'mouth') {
       context.filter = 'brightness(2.2) contrast(1.15)'
     }
+    if (layer === 'body' && MORFO_BODY_FILTERS[identity]) {
+      context.filter = MORFO_BODY_FILTERS[identity]
+    }
     if (layer === 'back' || layer === 'horn') {
-      // Sombra de contato: dá profundidade e disfarça a emenda com o corpo.
+      // Sombra de contato: da profundidade e disfarca a emenda com o corpo.
       context.shadowColor = 'rgba(0, 0, 0, 0.4)'
       context.shadowBlur = 3
       context.shadowOffsetY = 1
     }
-    context.drawImage(cell.canvas, rect.x, rect.y, rect.width, rect.height, x, y, width, height)
+    if (bone.rotation !== 0) {
+      context.translate(bone.x, bone.y)
+      context.rotate((bone.rotation * Math.PI) / 180)
+      context.drawImage(
+        cell.canvas, rect.x, rect.y, rect.width, rect.height,
+        x - bone.x, y - bone.y, width, height,
+      )
+    } else {
+      context.drawImage(cell.canvas, rect.x, rect.y, rect.width, rect.height, x, y, width, height)
+    }
     context.restore()
     if (debug) {
       context.save()
       context.strokeStyle = 'rgba(255,255,255,0.65)'
       context.lineWidth = 1
       context.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1)
-      context.beginPath()
-      context.moveTo(x + width / 2, y)
-      context.lineTo(x + width / 2, y + height)
-      context.moveTo(x, y + height / 2)
-      context.lineTo(x + width, y + height / 2)
-      context.stroke()
       context.restore()
     }
   }
+
+  if (debug) {
+    // Esqueleto: linhas pai->filho e um ponto em cada osso.
+    const byName = new Map(rig.bones.map((bone) => [bone.name, bone]))
+    context.save()
+    context.strokeStyle = 'rgba(250,204,21,0.9)'
+    context.fillStyle = 'rgba(250,204,21,0.9)'
+    context.lineWidth = 1
+    for (const bone of rig.bones) {
+      const parent = bone.parent ? byName.get(bone.parent) : undefined
+      if (parent) {
+        context.beginPath()
+        context.moveTo(parent.x, parent.y)
+        context.lineTo(bone.x, bone.y)
+        context.stroke()
+      }
+      context.beginPath()
+      context.arc(bone.x, bone.y, 2, 0, Math.PI * 2)
+      context.fill()
+    }
+    context.restore()
+  }
   context.restore()
   return true
+}
+
+let idleAnimationStarted = false
+function startSpriteIdleAnimation(): void {
+  if (idleAnimationStarted || typeof document === 'undefined') return
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+  idleAnimationStarted = true
+  const tick = (timeMs: number) => {
+    if (!document.hidden && spriteLoadStatus === 'ready') {
+      document
+        .querySelectorAll<HTMLElement>('.morfo-atlas[data-sprite-status="ready"]')
+        .forEach((container) => drawMorfoSprite(container, timeMs))
+    }
+    requestAnimationFrame(tick)
+  }
+  requestAnimationFrame(tick)
 }
 
 function updateRenderedSpriteStatuses(): void {
@@ -590,6 +843,7 @@ function updateRenderedSpriteStatuses(): void {
     const fallback = container.querySelector<HTMLElement>('.morfo-atlas-fallback')
     if (spriteLoadStatus === 'ready' && spriteAtlasImage) {
       const drawn = drawMorfoSprite(container)
+      if (drawn) startSpriteIdleAnimation()
       container.dataset.spriteStatus = drawn ? 'ready' : 'error'
       if (fallback) {
         fallback.hidden = drawn
